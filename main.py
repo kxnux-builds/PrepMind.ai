@@ -1,4 +1,3 @@
-
 from openai import OpenAI
 from dotenv import load_dotenv
 from tools import TOOLS, FUNC_NAME_TO_FUNC_MAP
@@ -16,8 +15,13 @@ messages = [
     {
         "role": "system",
         "content": (
-            "You are a senior experienced programmer. "
-            "Answer clearly, simply, and accurately."
+            "You are a helpful AI assistant. "
+            "Answer clearly and accurately. "
+            "Use available tools when necessary. "
+            "For current date and time, use curDateTime. "
+            "For weather questions, use curWeather. "
+            "If no city is specified, use the default city. "
+            "After receiving tool results, provide a natural answer."
         )
     }
 ]
@@ -41,8 +45,13 @@ while True:
             response = client.chat.completions.create(
                 model=os.getenv("MODEL"),
                 messages=messages,
-                tools=TOOLS
+                tools=TOOLS,
+                tool_choice="auto",
+                temperature=0
             )
+            
+            if not response.choices:
+                raise RuntimeError("Something went wrong. No response from AI.")
 
             ans = response.choices[0].message
 
@@ -60,27 +69,21 @@ while True:
 
             # Execute each requested tool.
             for call in ans.tool_calls:
-                try:
-                    name = call.function.name
-                    args = json.loads(call.function.arguments or "{}")
+                name = call.function.name
+                args = json.loads(call.function.arguments or "{}")
 
-                    func = FUNC_NAME_TO_FUNC_MAP.get(name)
+                func = FUNC_NAME_TO_FUNC_MAP.get(name)
 
-                    if func is None:
-                        raise ValueError(f"Unknown tool: {name}")
-
+                if func:
                     result = func(**args)
+                else:
+                    result = "Unknown function"
 
-                except Exception as tool_error:
-                    result = {"error": str(tool_error)}
 
                 messages.append({
                     "role": "tool",
                     "tool_call_id": call.id,
-                    "content": (
-                        result if isinstance(result, str)
-                        else json.dumps(result, default=str)
-                    )
+                    "content": str(result)
                 })
 
     except Exception as e:
