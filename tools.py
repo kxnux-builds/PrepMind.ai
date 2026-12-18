@@ -7,6 +7,30 @@ def curDateTime():
     )
     
 DEFAULT_CITY = "Kolkata"
+
+def findCurCity():
+    """
+    Find the user's approximate city using IP-based geolocation.
+    """
+    try:
+        response = requests.get(
+            "https://ipapi.co/json/",
+            timeout=10
+        )
+        response.raise_for_status()
+
+        data = response.json()
+        city = data.get("city")
+
+        if city:
+            return city
+
+        return DEFAULT_CITY
+
+    except requests.RequestException:
+        return DEFAULT_CITY
+
+
 def curWeather(city=None):
     city = (city or DEFAULT_CITY).strip()
 
@@ -38,8 +62,30 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "findCurCity",
+            "description": (
+                "Find the user's approximate current city. "
+                "Use this when the user asks for location-based "
+                "information without specifying a city. "
+                "Call this before curWeather when the city is unknown."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "curWeather",
-            "description": "Gets current weather for a city. If the user does not specify a city, use the default city (Kolkata) without asking.",
+            "description": (
+                "Gets current weather for a specified city. "
+                "If the user specifies a city, use that city. "
+                "If findCurCity was called first, use its returned city. "
+                "If no city is available, use Kolkata."
+                ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -57,4 +103,5 @@ TOOLS = [
 FUNC_NAME_TO_FUNC_MAP = {
     "curDateTime": curDateTime,
     "curWeather": curWeather,
+    "findCurCity" : findCurCity
 }
