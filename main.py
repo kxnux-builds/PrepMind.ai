@@ -39,9 +39,13 @@ while True:
 
     history_length = len(messages)
     messages.append({"role": "user", "content": inp})
+    
+    max_limit = 10
+    limit = 0
 
     try:
-        while True:
+        while limit < max_limit:
+            limit += 1
             response = client.chat.completions.create(
                 model=os.getenv("MODEL"),
                 messages=messages,
@@ -70,22 +74,32 @@ while True:
             # Execute each requested tool.
             for call in ans.tool_calls:
                 name = call.function.name
-                args = json.loads(call.function.arguments or "{}")
+                try:
+                    args = json.loads(call.function.arguments or "{}")
 
-                func = FUNC_NAME_TO_FUNC_MAP.get(name)
+                    func = FUNC_NAME_TO_FUNC_MAP.get(name)
 
-                if func:
-                    result = func(**args)
-                else:
-                    result = "Unknown function"
-
+                    if func:
+                        result = func(**args)
+                    else:
+                        result = "Unknown function"
+                        
+                except Exception as e:
+                    result = f"Tool execution failed: {type(e).__name__}: {e}"
 
                 messages.append({
                     "role": "tool",
                     "tool_call_id": call.id,
                     "content": str(result)
                 })
-
+        # when max limit reached
+        else:
+            print("Ans. -> ","Sorry, Maximum tool-call iterations reached.")
+            messages.append({
+                "role": "assistant",
+                "content": "Maximum tool-call iterations reached."
+            })
+            
     except Exception as e:
         print("Exception type ->", type(e).__name__)
         print("Error message ->", e)
