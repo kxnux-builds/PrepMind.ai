@@ -1,8 +1,8 @@
+import os
 from openai import OpenAI
 from dotenv import load_dotenv
-from tools import TOOLS, FUNC_NAME_TO_FUNC_MAP
-import os
-import json
+from tools import TOOLS, run_tool
+from utilities.utility import log
 
 load_dotenv()
 
@@ -46,6 +46,9 @@ while True:
     try:
         while limit < max_limit:
             limit += 1
+            
+            log(f"  Sending request to Model & Attempt: {limit}")
+            
             response = client.chat.completions.create(
                 model=os.getenv("MODEL"),
                 messages=messages,
@@ -70,22 +73,11 @@ while True:
 
             # Save the assistant message containing tool calls.
             messages.append(ans.model_dump(exclude_none=True))
+            log(f"  Tool calls requested: {len(ans.tool_calls)}")
 
             # Execute each requested tool.
             for call in ans.tool_calls:
-                name = call.function.name
-                try:
-                    args = json.loads(call.function.arguments or "{}")
-
-                    func = FUNC_NAME_TO_FUNC_MAP.get(name)
-
-                    if func:
-                        result = func(**args)
-                    else:
-                        result = "Unknown function"
-                        
-                except Exception as e:
-                    result = f"Tool execution failed: {type(e).__name__}: {e}"
+                result = run_tool(call)
 
                 messages.append({
                     "role": "tool",
