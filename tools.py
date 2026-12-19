@@ -9,9 +9,6 @@ def curDateTime():
 DEFAULT_CITY = "Kolkata"
 
 def findCurCity():
-    """
-    Find the user's approximate city using IP-based geolocation.
-    """
     try:
         response = requests.get(
             "https://ipapi.co/json/",
