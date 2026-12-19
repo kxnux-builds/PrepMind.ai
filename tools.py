@@ -1,5 +1,7 @@
-from datetime import datetime
 import requests
+import json
+from datetime import datetime
+from utilities.utility import log
 
 def curDateTime():
     return datetime.now().astimezone().isoformat(
@@ -102,3 +104,25 @@ FUNC_NAME_TO_FUNC_MAP = {
     "curWeather": curWeather,
     "findCurCity" : findCurCity
 }
+
+def run_tool(call):
+    name = call.function.name
+    log(f"  Executing tool: {name}")
+    try:
+        args = json.loads(call.function.arguments or "{}")
+        log(f"  Tool arguments: {args}")
+    
+        func = FUNC_NAME_TO_FUNC_MAP.get(name)
+    
+        if func:
+            result = func(**args)
+        else:
+            result = "Unknown function"
+                            
+        log(f"  Tool result: {result}")
+                            
+    except Exception as e:
+        log(f"  Tool execution error: {type(e).__name__}: {e}")
+        result = f"Tool execution failed: {type(e).__name__}: {e}"
+        
+    return result
