@@ -117,7 +117,7 @@ def run_tool(call):
         if func:
             result = func(**args)
         else:
-            result = "Unknown function"
+            result = f"Unknown function: {name}"
                             
         log(f"  Tool result: {result}")
                             
