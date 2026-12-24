@@ -1,10 +1,84 @@
 import os
+from types import SimpleNamespace
 from openai import OpenAI
 from dotenv import load_dotenv
 from tools import TOOLS, run_tool
 from utilities.utility import log
 
 load_dotenv()
+
+def tool_calls_payload(tool_calls):
+    payload =[]
+    
+    for tool_call in tool_calls:
+        item ={
+            "id":tool_call.id,
+            "type":"function",
+            "function":{
+                "name":tool_call.function.name,
+                "arguments": tool_call.function.arguments
+            }
+        }
+        payload.append(item)
+        
+    return payload
+
+def stream_chat(client, messages):
+    
+    stream = client.chat.completions.create(
+        model=os.getenv("MODEL"),
+        messages=messages,
+        tools=TOOLS,
+        tool_choice="auto",
+        stream=True
+    )
+    
+    full_response = ""
+    calls = {}
+    flag = False
+    
+    try:
+        for chunk in stream:
+            if not chunk.choices:
+                continue
+            
+            delta = chunk.choices[0].delta
+            
+            if delta.content:
+                if not flag:
+                    print("\nAns. ->", end="", flush=True)
+                    flag = True
+                    
+                print(delta.content, end = "", flush=True)
+                full_response += delta.content
+
+            for tc in (delta.tool_calls or []):
+                tool_call = calls.setdefault(
+                    tc.index,
+                    SimpleNamespace(id=None, function=SimpleNamespace(name="", arguments="")),
+                )
+                if tc.id:
+                    tool_call.id = tc.id
+                if tc.function and tc.function.name:
+                    tool_call.function.name += tc.function.name
+                if tc.function and tc.function.arguments:
+                    tool_call.function.arguments += tc.function.arguments
+
+        if flag:
+            print() # for next line after print ans
+        
+        call_list =[]
+        for key in sorted(calls):
+            call_list.append(calls[key])
+        
+        return full_response, call_list
+    
+    except Exception as e:
+        print("\nException type ->", type(e).__name__)
+        print("Error message ->", e)
+        raise
+            
+    
 
 client = OpenAI(
     base_url=os.getenv("BASE_URL"),
@@ -27,7 +101,7 @@ messages = [
 ]
 
 while True:
-    inp = input("Q. -> ").strip()
+    inp = input("\nQ. -> ").strip()
 
     if not inp:
         print("Please enter a question.")
@@ -49,34 +123,27 @@ while True:
             
             log(f"  Sending request to Model & Attempt: {limit}")
             
-            response = client.chat.completions.create(
-                model=os.getenv("MODEL"),
-                messages=messages,
-                tools=TOOLS,
-                tool_choice="auto",
-                temperature=0
-            )
-            
-            if not response.choices:
-                raise RuntimeError("Something went wrong. No response from AI.")
+            content, tool_calls = stream_chat(client, messages)
 
-            ans = response.choices[0].message
-
-            # No more tool calls: display the final answer.
-            if not ans.tool_calls:
+            if not tool_calls:
                 messages.append({
-                    "role": "assistant",
-                    "content": ans.content or ""
+                "role": "assistant",
+                "content": content
                 })
-                print("Ans. ->", ans.content or "")
                 break
 
-            # Save the assistant message containing tool calls.
-            messages.append(ans.model_dump(exclude_none=True))
-            log(f"  Tool calls requested: {len(ans.tool_calls)}")
+            messages.append({
+                "role": "assistant",
+                "content": content or None,
+                "tool_calls": tool_calls_payload(tool_calls)
+            })
+            log(f"  Tool calls requested: {len(tool_calls)}")
 
             # Execute each requested tool.
-            for call in ans.tool_calls:
+            for call in tool_calls:
+                if not call.id or not call.function.name:
+                    raise ValueError("Incomplete tool call received.")
+                
                 result = run_tool(call)
 
                 messages.append({
@@ -86,14 +153,14 @@ while True:
                 })
         # when max limit reached
         else:
-            print("Ans. -> ","Sorry, Maximum tool-call iterations reached.")
+            print("\nAns. -> ","Sorry, Maximum tool-call iterations reached.")
             messages.append({
                 "role": "assistant",
                 "content": "Maximum tool-call iterations reached."
             })
             
     except Exception as e:
-        print("Exception type ->", type(e).__name__)
+        print("\nException type ->", type(e).__name__)
         print("Error message ->", e)
 
         # Remove messages added during this failed turn.
